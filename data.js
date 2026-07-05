@@ -52,10 +52,10 @@ function autoSyncToCloud(data) {
   const config = getCloudConfig();
   if (!config.gistId || !config.token) return;
   _autoSyncPending = true;
-  const url = `${GIST_API}/${config.gistId}?access_token=${encodeURIComponent(config.token)}`;
+  const url = `${GIST_API}/${config.gistId}`;
   fetch(url, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${config.token}` },
     body: JSON.stringify({
       files: { [GIST_FILENAME]: { content: JSON.stringify(data) } }
     })
@@ -74,8 +74,9 @@ async function autoLoadFromCloud() {
   if (!config.gistId) return;
   try {
     let url = `${GIST_API}/${config.gistId}`;
-    if (config.token) url += `?access_token=${encodeURIComponent(config.token)}`;
-    const resp = await fetch(url);
+    const opts = { headers: {} };
+    if (config.token) opts.headers['Authorization'] = `Bearer ${config.token}`;
+    const resp = await fetch(url, opts);
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const result = await resp.json();
     const content = result.files?.[GIST_FILENAME]?.content;
@@ -244,19 +245,18 @@ function saveCloudConfig(config) {
   localStorage.setItem('cloud_config', JSON.stringify(config));
 }
 
-// Gitee 的 token 通过 query param 或者 Bearer header 都行
 function gistOpts(method, body) {
   const cfg = getCloudConfig();
-  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  const headers = { 'Content-Type': 'application/json' };
+  if (cfg.token) headers['Authorization'] = `Bearer ${cfg.token}`;
+  const opts = { method, headers };
   if (body) opts.body = JSON.stringify(body);
   return opts;
 }
 
 function gistUrl(path) {
-  const cfg = getCloudConfig();
-  let url = path;
-  if (cfg.token) url += (url.includes('?') ? '&' : '?') + `access_token=${encodeURIComponent(cfg.token)}`;
-  return url;
+  // token 通过 Authorization header 传递，不在 URL 中
+  return path;
 }
 
 async function gistCreate(data) {
@@ -277,7 +277,10 @@ async function gistCreate(data) {
 }
 
 async function gistRead(gistId) {
-  const resp = await fetch(gistUrl(`${GIST_API}/${gistId}`));
+  const cfg = getCloudConfig();
+  const headers = {};
+  if (cfg.token) headers['Authorization'] = `Bearer ${cfg.token}`;
+  const resp = await fetch(gistUrl(`${GIST_API}/${gistId}`), { headers });
   if (!resp.ok) throw new Error(`读取失败 (${resp.status})`);
   const result = await resp.json();
   const content = result.files?.[GIST_FILENAME]?.content;
